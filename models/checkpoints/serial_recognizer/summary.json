@@ -1,0 +1,68 @@
+{
+  "best_epoch": 34,
+  "settings": {
+    "crops_root": "data/serial_crops",
+    "sheets": "data/sheets",
+    "output_dir": "models/checkpoints/serial_recognizer_ctc",
+    "head": "ctc",
+    "epochs": 40,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "validation_ratio": 0.1,
+    "test_ratio": 0.1,
+    "seed": 42,
+    "min_detection_score": 0.5,
+    "min_length": 6,
+    "max_length": 10
+  },
+  "validation": {
+    "accuracy": 0.56353591160221,
+    "by_confidence": {
+      "0.0": {
+        "coverage": 1.0,
+        "accuracy": 0.56353591160221
+      },
+      "0.5": {
+        "coverage": 0.6685082872928176,
+        "accuracy": 0.8099173553719008
+      },
+      "0.7": {
+        "coverage": 0.537292817679558,
+        "accuracy": 0.9048843187660668
+      },
+      "0.9": {
+        "coverage": 0.4157458563535912,
+        "accuracy": 0.946843853820598
+      },
+      "0.95": {
+        "coverage": 0.31353591160220995,
+        "accuracy": 0.9647577092511013
+      }
+    }
+  },
+  "test": {
+    "accuracy": 0.5980662983425414,
+    "by_confidence": {
+      "0.0": {
+        "coverage": 1.0,
+        "accuracy": 0.5980662983425414
+      },
+      "0.5": {
+        "coverage": 0.7209944751381215,
+        "accuracy": 0.7969348659003831
+      },
+      "0.7": {
+        "coverage": 0.6201657458563536,
+        "accuracy": 0.8730512249443207
+      },
+      "0.9": {
+        "coverage": 0.4613259668508287,
+        "accuracy": 0.9101796407185628
+      },
+      "0.95": {
+        "coverage": 0.3218232044198895,
+        "accuracy": 0.9399141630901288
+      }
+    }
+  }
+}

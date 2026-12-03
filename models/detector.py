@@ -12,24 +12,53 @@ from torchvision.models.detection import (
     FasterRCNN_ResNet50_FPN_V2_Weights,
     fasterrcnn_resnet50_fpn_v2,
 )
+from torchvision.models.detection.anchor_utils import AnchorGenerator
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 from torchvision.ops import box_iou, nms
 from torchvision.transforms import v2
 
 CLASS_NAMES = ["Medidor"]
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+# Escala de entrada padrão: as fotos são 360 x 480 e um leve upscale ajuda nas caixas pequenas
+DEFAULT_MIN_SIZE = 480
+DEFAULT_MAX_SIZE = 640
 
 
-def build_detector(pretrained: bool = True) -> torch.nn.Module:
-    """Faster R-CNN v2 com backbone pré-treinado no COCO e cabeça de 1 classe."""
+def detector_config(settings: dict) -> dict:
+    """Parâmetros de arquitetura que mudam o modelo e vão junto no checkpoint."""
+    return {
+        "min_size": settings.get("min_size") or DEFAULT_MIN_SIZE,
+        "max_size": settings.get("max_size") or DEFAULT_MAX_SIZE,
+        "anchor_aspect_ratios": settings.get("anchor_aspect_ratios"),
+    }
+
+
+def build_detector(pretrained: bool = True, min_size: int = DEFAULT_MIN_SIZE, max_size: int = DEFAULT_MAX_SIZE,
+                   anchor_aspect_ratios: list[float] | None = None) -> torch.nn.Module:
+    """Faster R-CNN v2 com backbone pré-treinado no COCO e cabeça de 1 classe.
+
+    `anchor_aspect_ratios` (altura / largura) troca as proporções das âncoras do RPN,
+    útil para objetos alongados como o número de série. A camada convolucional do
+    RPN continua pré-treinada; só as saídas por âncora começam do zero.
+    """
     weights = FasterRCNN_ResNet50_FPN_V2_Weights.DEFAULT if pretrained else None
     model = fasterrcnn_resnet50_fpn_v2(
         weights=weights,
-        # As fotos são 360 x 480; um leve upscale ajuda nas caixas pequenas
-        min_size=480,
-        max_size=640,
+        min_size=min_size,
+        max_size=max_size,
         box_detections_per_img=10,
     )
+    if anchor_aspect_ratios:
+        sizes = model.rpn.anchor_generator.sizes
+        model.rpn.anchor_generator = AnchorGenerator(sizes, (tuple(anchor_aspect_ratios),) * len(sizes))
+        num_anchors = len(anchor_aspect_ratios)
+        head = model.rpn.head
+        channels = head.cls_logits.in_channels
+        head.cls_logits = torch.nn.Conv2d(channels, num_anchors, 1)
+        head.bbox_pred = torch.nn.Conv2d(channels, num_anchors * 4, 1)
+        for layer in (head.cls_logits, head.bbox_pred):
+            torch.nn.init.normal_(layer.weight, std=0.01)
+            torch.nn.init.constant_(layer.bias, 0)
     in_features = model.roi_heads.box_predictor.cls_score.in_features
     # +1 por causa da classe de fundo
     model.roi_heads.box_predictor = FastRCNNPredictor(in_features, len(CLASS_NAMES) + 1)
@@ -37,8 +66,9 @@ def build_detector(pretrained: bool = True) -> torch.nn.Module:
 
 
 def load_detector(checkpoint_path: Path, device) -> torch.nn.Module:
-    model = build_detector(pretrained=False)
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    # Checkpoints antigos (medidor e display) não trazem a configuração: usam o padrão
+    model = build_detector(pretrained=False, **detector_config(checkpoint.get("detector_config", {})))
     model.load_state_dict(checkpoint["model_state_dict"])
     return model.to(device).eval()
 

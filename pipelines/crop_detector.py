@@ -104,6 +104,7 @@ def crop_from_prediction(image_path: Path, prediction: dict, crop_source: Path |
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path("configs/detector.json"))
+    parser.add_argument("--section", default="cropping", help="Seção do config: cropping (medidor/display) ou serial_cropping")
     parser.add_argument("--checkpoint", type=Path, help="Override cropping checkpoint from config")
     parser.add_argument("--input", type=Path, help="Override cropping input from config")
     parser.add_argument("--output", type=Path, help="Override cropping output from config")
@@ -122,7 +123,7 @@ def main() -> None:
     if args.config.is_file():
         with args.config.open(encoding="utf-8") as config_file:
             config = json.load(config_file)
-    cropping = config.get("cropping", {})
+    cropping = config.get(args.section, {})
 
     checkpoint_path = Path(args.checkpoint or cropping.get("checkpoint", DEFAULT_CHECKPOINT))
     input_path = Path(args.input or cropping.get("input", config.get("input", "data/imgs_preprocessed_test")))

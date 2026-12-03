@@ -45,3 +45,10 @@ utils/ocr_viewer_template.html
 
 # Fotos baixadas do Supabase pelo scripts/ponta_a_ponta.py
 data/entrada/
+
+# Número de série: recortes, checkpoints do detector (~170 MB) e CSVs com seriais do cliente
+data/serial_crops/
+data/crops_serial_test/
+models/checkpoints/serial/*.pt
+models/checkpoints/serial_recognizer/*.csv
+models/checkpoints/serial_recognizer_*/

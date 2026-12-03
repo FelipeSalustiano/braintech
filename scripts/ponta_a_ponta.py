@@ -6,19 +6,23 @@ Etapas:
   1. pré-processamento:   pipelines/preprocessing_images.py         -> data/imgs_preprocessed_test
   2. recorte do display:  pipelines/crop_detector.py (detector)     -> data/crops_display_test (+ manifest.csv)
   3. leitura do display:  pipelines/read_meter.py (reconhecedor)    -> data/readings/imgs_raw_test/readings.csv
-  4. publicação:          scripts/supabase_carregar.py              -> Supabase (recortes e leituras)
+  4. recorte do serial:   pipelines/crop_detector.py (det. serial)  -> data/crops_serial_test (+ manifest.csv)
+  5. leitura do serial:   pipelines/read_serial.py (OCR do serial)  -> data/readings/imgs_raw_test/serial.csv
+  6. publicação:          scripts/supabase_carregar.py              -> Supabase (recortes, leituras e serial)
 
-As fotos entram no Supabase uma vez, com scripts/supabase_enviar_fotos.py. Depois da etapa 4,
-o painel mostra cada foto direto do Supabase, ao lado do recorte e da leitura.
+As fotos entram no Supabase uma vez, com scripts/supabase_enviar_fotos.py. Depois da etapa 6,
+o painel mostra cada foto direto do Supabase, ao lado do recorte e da leitura, e diz se o
+serial lido pelo modelo bate com o "Numero do medidor" do CSV do leiturista.
 
-Antes de começar, confere se os dois modelos e as chaves do Supabase estão no lugar e se as
+Antes de começar, confere se os quatro modelos e as chaves do Supabase estão no lugar e se as
 fotos estão no Supabase, e apaga as saídas de uma rodada anterior, para o resultado ser gerado
 de verdade agora. Não treina nada: usa os modelos já treinados.
 
 Roda na CPU de propósito, mesmo com GPU: na GPU o detector usa precisão reduzida (float16), e
 nas fotos de confiança baixa isso muda a leitura. Na CPU o resultado é o mesmo em qualquer
 máquina (testado em Windows e Linux, com 1 a 16 threads). No fim, o script confere se as
-contagens batem com o resultado de referência (RESULTADO_ESPERADO).
+contagens batem com o resultado de referência (RESULTADO_ESPERADO). O serial é informação
+adicional: não muda o status da leitura do display nem essa conferência.
 
 Uso, na raiz do projeto:
     python scripts/ponta_a_ponta.py                 # baixa, processa e publica
@@ -47,6 +51,9 @@ RECORTES = Path("data/crops_display_test")
 LEITURAS = Path("data/readings") / LOTE
 DETECTOR_DISPLAY = Path("models/checkpoints/display/best.pt")
 RECONHECEDOR = Path("models/checkpoints/recognizer/best.pt")
+RECORTES_SERIAL = Path("data/crops_serial_test")
+DETECTOR_SERIAL = Path("models/checkpoints/serial/best.pt")
+RECONHECEDOR_SERIAL = Path("models/checkpoints/serial_recognizer/best.pt")
 
 # Contagens por status das 18 fotos de teste, processadas na CPU.
 RESULTADO_ESPERADO = {"lido": 2, "leitura_suspeita": 4, "ilegivel": 5, "sem_leitura": 7}
@@ -59,6 +66,10 @@ def checar() -> list[str]:
         faltas.append(f"Falta o detector de display em {DETECTOR_DISPLAY} — baixe o best.pt do Drive (link no README, \"Demonstração de ponta a ponta\") e coloque-o nesse caminho.")
     if not (PROJECT_ROOT / RECONHECEDOR).is_file():
         faltas.append(f"Falta o reconhecedor em {RECONHECEDOR} — ele vem com o git; rode `git pull`.")
+    if not (PROJECT_ROOT / DETECTOR_SERIAL).is_file():
+        faltas.append(f"Falta o detector de serial em {DETECTOR_SERIAL} — baixe o best.pt do Drive (link no README, seção 10) e coloque-o nesse caminho.")
+    if not (PROJECT_ROOT / RECONHECEDOR_SERIAL).is_file():
+        faltas.append(f"Falta o reconhecedor do serial em {RECONHECEDOR_SERIAL} — ele vem com o git; rode `git pull`.")
     load_dotenv()
     if not os.environ.get("SUPABASE_URL") or not os.environ.get("SUPABASE_SECRET_KEY"):
         faltas.append("Faltam SUPABASE_URL e SUPABASE_SECRET_KEY no .env da raiz (copie de .env.example).")
@@ -127,7 +138,7 @@ def main() -> None:
         raise SystemExit(1)
     sb = Supabase.from_env()
 
-    for pasta in (PRE, RECORTES, LEITURAS):  # saídas de uma rodada anterior
+    for pasta in (PRE, RECORTES, RECORTES_SERIAL, LEITURAS):  # saídas de uma rodada anterior
         shutil.rmtree(PROJECT_ROOT / pasta, ignore_errors=True)
 
     inicio = time.perf_counter()
@@ -141,9 +152,15 @@ def main() -> None:
     etapa(3, "Leitura do display (OCR)", [
         "pipelines/read_meter.py", "--input", str(RECORTES), "--output", str(LEITURAS),
         "--device", "cpu"])
+    etapa(4, "Recorte do serial (detector de serial)", [
+        "pipelines/crop_detector.py", "--section", "serial_cropping", "--checkpoint", str(DETECTOR_SERIAL),
+        "--input", str(PRE), "--crop-source", str(ENTRADA), "--output", str(RECORTES_SERIAL), "--device", "cpu"])
+    etapa(5, "Leitura do serial (OCR do serial)", [
+        "pipelines/read_serial.py", "--input", str(RECORTES_SERIAL), "--output", str(LEITURAS),
+        "--checkpoint", str(RECONHECEDOR_SERIAL), "--device", "cpu"])
     conferir()
     if not args.sem_publicar:
-        etapa(4, "Publicação no Supabase", ["scripts/supabase_carregar.py", "--lotes", LOTE])
+        etapa(6, "Publicação no Supabase", ["scripts/supabase_carregar.py", "--lotes", LOTE])
 
     print(f"\nPronto em {time.perf_counter() - inicio:.0f} s. Leituras em {LEITURAS / 'readings.csv'}.")
     if not args.sem_publicar:

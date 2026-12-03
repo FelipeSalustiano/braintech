@@ -104,6 +104,7 @@ td.ck input,th.ck input{width:16px;height:16px;cursor:pointer}
 .photo .fn{font-size:11px;color:var(--ink3);word-break:break-all;margin-top:8px;font-family:ui-monospace,Menlo,Consolas,monospace}
 .cropbox{background:#000;border-radius:6px;padding:6px;margin-bottom:10px}
 .cropbox img{width:100%;display:block;image-rendering:pixelated}
+.cropbox.serial img{max-width:320px;margin:0 auto}
 .box{padding:14px 16px;margin-bottom:14px}
 .kv{display:grid;grid-template-columns:190px 1fr;gap:8px 12px;font-size:14px}
 .kv dt{color:var(--ink2)} .kv dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}

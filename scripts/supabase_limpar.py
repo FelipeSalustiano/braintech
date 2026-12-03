@@ -1,7 +1,7 @@
 """
 Apaga do Supabase os dados do painel VoltLens, para começar do zero (ex.: antes de uma apresentação).
 
-Apaga o resultado do processamento: os recortes do bucket "leituras", as linhas de
+Apaga o resultado do processamento: os recortes (display e serial) do bucket "leituras", as linhas de
 decisoes, questionarios, leituras e lotes e, com --contas, as contas do painel
 (e-mails @voltlens.local).
 

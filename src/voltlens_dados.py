@@ -5,6 +5,7 @@ Usado pelo script que carrega o Supabase (scripts/supabase_carregar.py):
 
 - lotes: cada pasta de data/readings/<lote>/ com readings.csv;
 - sugestão VoltLens: as colunas do readings.csv;
+- serial lido pelo modelo: data/readings/<lote>/serial.csv (opcional);
 - registro do leiturista (PDA): data/sheets/BaseExtracao_*.csv, pelo nome da foto;
 - gabarito: data/readings/evaluation.csv (leituras conferidas à mão).
 """
@@ -27,6 +28,7 @@ class Lote:
     readings_csv: Path
     fotos: Path
     recortes: Path
+    recortes_serial: Path
 
     @property
     def nome(self) -> str:
@@ -42,9 +44,10 @@ def sources(readings_dir: Path = DATA / "readings") -> list[Lote]:
             continue
         name = batch_dir.name
         if name == TEST_SET:
-            found.append(Lote(name, csv_path, DATA / TEST_SET, DATA / "crops_display_test"))
+            found.append(Lote(name, csv_path, DATA / TEST_SET, DATA / "crops_display_test", DATA / "crops_serial_test"))
         else:
-            found.append(Lote(name, csv_path, DATA / "raw_images" / name, DATA / "display_crops" / name))
+            found.append(Lote(name, csv_path, DATA / "raw_images" / name, DATA / "display_crops" / name,
+                              DATA / "serial_crops" / name))
     found.sort(key=lambda lote: lote.id == TEST_SET)
     return found
 
@@ -98,6 +101,28 @@ def cmp_pda(reading: str | None, pda_reading: str | None) -> str:
     if not a or not b:
         return "na"
     return "bate" if int(a) == int(b) else "diverge"
+
+
+def cmp_serial(serial: str | None, csv_serial: str | None) -> str:
+    """'bate' se o serial lido pelo modelo é o mesmo do CSV, 'diverge' se não, 'na' se falta um dos dois.
+
+    Compara só os dígitos, com igualdade exata (zeros à esquerda contam). Quando o CSV
+    traz dois seriais separados por "/" (troca de medidor), basta bater com um deles.
+    """
+    lido = _digits(serial)
+    candidatos = [d for d in (_digits(parte) for parte in (csv_serial or "").split("/")) if d]
+    if not lido or not candidatos:
+        return "na"
+    return "bate" if lido in candidatos else "diverge"
+
+
+def read_serials(lote: Lote) -> dict[str, dict]:
+    """Nome da foto -> linha do serial.csv do lote (vazio se o lote não tem leitura do serial)."""
+    path = lote.readings_csv.with_name("serial.csv")
+    if not path.is_file():
+        return {}
+    with path.open(encoding="utf-8") as f:
+        return {row["image"]: row for row in csv.DictReader(f)}
 
 
 def num(v: str | None) -> float | None:

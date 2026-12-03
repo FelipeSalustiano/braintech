@@ -1,0 +1,60 @@
+{
+  "best_round": 0,
+  "settings": {
+    "annotations": "data/annotations/serial_instances.json",
+    "labeled_images": "data/preprocessed_images/PSP_EXTRATLEITIMPL_030726_0121_preprocessed",
+    "unlabeled_images": [
+      "data/preprocessed_images/PSP_EXTRATLEITIMPL_200526_0352_preprocessed",
+      "data/preprocessed_images/PSP_EXTRATLEITIMPL_210526_0335_preprocessed",
+      "data/preprocessed_images/PSP_EXTRATLEITIMPL_220526_0408_preprocessed"
+    ],
+    "output_dir": "models/checkpoints/serial",
+    "rounds": 2,
+    "teacher_epochs": 20,
+    "student_epochs": 12,
+    "batch_size": 8,
+    "learning_rate": 0.01,
+    "accept_threshold": 0.8,
+    "negative_threshold": 0.05,
+    "labeled_fraction": 0.5,
+    "validation_ratio": 0.2,
+    "seed": 42,
+    "num_workers": 4,
+    "class_name": "Serial",
+    "max_image_id": null,
+    "min_size": 800,
+    "max_size": 1067,
+    "anchor_aspect_ratios": null
+  },
+  "history": [
+    {
+      "round": 0,
+      "epoch": 8,
+      "metrics": {
+        "ap50": 0.9318259475207831,
+        "ap50_95": 0.6342718384914554,
+        "mean_iou_top1": 0.7993470972722715,
+        "precision_at_threshold": 0.9705882352941176,
+        "recall_at_threshold": 0.8761061946902655,
+        "false_alarm_rate_negatives": 0.041666666666666664
+      }
+    },
+    {
+      "round": 1,
+      "epoch": 11,
+      "metrics": {
+        "ap50": 0.945337434942481,
+        "ap50_95": 0.6304975145926699,
+        "mean_iou_top1": 0.8081218922460401,
+        "precision_at_threshold": 0.944954128440367,
+        "recall_at_threshold": 0.911504424778761,
+        "false_alarm_rate_negatives": 0.0625
+      },
+      "pseudo_labels": {
+        "aceito": 3779,
+        "negativo": 1934,
+        "revisar": 3635
+      }
+    }
+  ]
+}
