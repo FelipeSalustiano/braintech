@@ -505,7 +505,7 @@ Supabase (fotos + recortes + leituras + serial)  ──►  painel web (frontend
 | **GPU** | Não é necessária. O processamento roda na CPU de propósito. |
 | **Disco** | Cerca de 4 GB livres: o PyTorch do `requirements.txt` vem com CUDA, mesmo sem GPU. |
 | **Detector de display** | O `best.pt` (~173 MB) não cabe no git. Baixe no Drive (passo 2). |
-| **Detector de serial** | O `best.pt` (~173 MB) também não cabe no git. Baixe no Drive e coloque em `models/checkpoints/serial/best.pt`. |
+| **Detector de serial** | O `best.pt` (~173 MB) também não cabe no git. Baixe no Drive (passo 2) e coloque em `models/checkpoints/serial/best.pt`. |
 | **Chaves do Supabase** | Veja o passo 3. O projeto da demonstração é o `gylsrbkagqjfuipmteca`. |
 
 O resto vem com o `git clone`: o código, os reconhecedores do display e do serial (`models/checkpoints/recognizer/best.pt` e `models/checkpoints/serial_recognizer/best.pt`), as migrações do banco e as 18 fotos de teste.
@@ -528,8 +528,10 @@ No Windows PowerShell, ative com `.venv\Scripts\Activate.ps1`. Se não ativar o 
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 
-**2. Baixar o detector de display** e colocá-lo em `models/checkpoints/display/best.pt` (crie a pasta `display/` se não existir):
+**2. Baixar os detectores** de display e de serial e colocá-los em `models/checkpoints/display/best.pt` e `models/checkpoints/serial/best.pt` (crie as pastas se não existirem):
 
+> [Pasta com todos os checkpoints](https://drive.google.com/drive/folders/1l124o4l1fcRx8UhFCGL3dfl3r0sdf-3X)
+>
 > [Detector de display (best.pt)](https://drive.google.com/file/d/1pfRHWKYFzT1bCrEQLl9Hc6HpCwQCNCwH/view?usp=drive_link)
 
 **3. Configurar as chaves do Supabase.** Os dois arquivos ficam **fora do git**:
@@ -663,7 +665,7 @@ Esta seção é para quem desenvolve. Quem só vai usar os modelos já treinados
 | Reconhecedor (OCR) | `models/checkpoints/recognizer/best.pt` | ~25 MB | No git. |
 | Detector de display | `models/checkpoints/display/best.pt` | ~173 MB | Drive (link no passo 2 da seção 9). |
 | Detector de medidor | `models/checkpoints/semi_supervised/best.pt` | ~173 MB | [Drive](https://drive.google.com/file/d/1yEUIxBpmWoSwnLl4IkQONiIlRFzAODCV/view?usp=drive_link) |
-| Detector de serial | `models/checkpoints/serial/best.pt` | ~173 MB | Drive (link a publicar). |
+| Detector de serial | `models/checkpoints/serial/best.pt` | ~173 MB | [Drive](https://drive.google.com/drive/folders/1l124o4l1fcRx8UhFCGL3dfl3r0sdf-3X) (pasta com todos os checkpoints). |
 | Reconhecedor do serial | `models/checkpoints/serial_recognizer/best.pt` | ~8 MB | No git. |
 
 Os arquivos grandes passam do limite de 100 MB por arquivo do GitHub. Os `round_N.pt` são intermediários e não precisam ser baixados (o `round_2.pt` é idêntico ao `best.pt` do medidor). Para conferir que o detector de medidor foi baixado inteiro:
