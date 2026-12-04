@@ -32,8 +32,7 @@ export function csvDecisoes(ds: Decisao[], itens: Map<number, Item>, questionari
       participante: d.participante, lote: d.lote_id, foto: it?.foto ?? '', medidor: it?.medidor ?? '',
       leitura_pda: it?.leitura_pda ?? '', nota: it?.nota ?? '', sug_status: it?.status ?? '', sug_leitura: it?.leitura ?? '',
       confianca: it?.confianca ?? '', prob_ilegivel: it?.prob_ilegivel ?? '', acao: d.acao, modo: d.modo,
-      status_final: d.status_final, leitura_final: d.leitura_final, gabarito: it?.gabarito ?? '',
-      acertou: d.acertou ?? '', tempo_s: d.tempo_s, obs: d.obs, quando: d.criado_em ?? '',
+      status_final: d.status_final, leitura_final: d.leitura_final, tempo_s: d.tempo_s, obs: d.obs, quando: d.criado_em ?? '',
     }
   })
   const h = Object.keys(linhas[0] ?? { participante: '' })
