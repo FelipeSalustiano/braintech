@@ -29,6 +29,7 @@ from models.detector import (
     DetectionDataset,
     build_detector,
     collate,
+    detector_config,
     list_images,
     load_coco_samples,
     predict_paths,
@@ -57,6 +58,11 @@ DEFAULTS = {
     "class_name": "Medidor",
     # Imagens com id acima deste ficam fora: a tarefa do CVAT ainda não foi anotada até o fim
     "max_image_id": None,
+    # Escala de entrada e proporções das âncoras (null = padrão de models/detector.py).
+    # Objetos pequenos, como o número de série, ganham com uma escala maior.
+    "min_size": None,
+    "max_size": None,
+    "anchor_aspect_ratios": None,
 }
 
 logger = logging.getLogger(__name__)
@@ -99,7 +105,7 @@ def train_model(
     tag: str,
 ) -> dict:
     """Treina um detector novo e salva o melhor checkpoint pelo AP50:95 de validação."""
-    model = build_detector(pretrained=True).to(device)
+    model = build_detector(pretrained=True, **detector_config(settings)).to(device)
 
     dataset = DetectionDataset(training_samples, transform=train_transform())
     if sample_weights is None:
@@ -176,6 +182,7 @@ def train_model(
                     "epoch": epoch,
                     "class_names": [settings["class_name"]],
                     "architecture": "fasterrcnn_resnet50_fpn_v2",
+                    "detector_config": detector_config(settings),
                     "metrics": metrics,
                 },
                 checkpoint_path,
@@ -220,6 +227,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int)
     parser.add_argument("--num-workers", type=int)
     parser.add_argument("--unlabeled-limit", type=int, help="Usa só N imagens sem rótulo (teste rápido)")
+    parser.add_argument("--output-dir", help="Substitui o output_dir da seção (ex.: testes rápidos)")
     add_device_argument(parser)
     return parser.parse_args()
 
@@ -230,7 +238,7 @@ def main() -> None:
     if args.config.is_file():
         with args.config.open(encoding="utf-8") as config_file:
             settings.update(json.load(config_file).get(args.section, {}))
-    for key in ("rounds", "teacher_epochs", "student_epochs", "batch_size", "num_workers"):
+    for key in ("rounds", "teacher_epochs", "student_epochs", "batch_size", "num_workers", "output_dir"):
         if getattr(args, key) is not None:
             settings[key] = getattr(args, key)
 

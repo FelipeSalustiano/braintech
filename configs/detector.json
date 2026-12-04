@@ -36,6 +36,31 @@
     "seed": 42,
     "num_workers": 4
   },
+  "serial_detector": {
+    "annotations": "data/annotations/serial_instances.json",
+    "class_name": "Serial",
+    "labeled_images": "data/preprocessed_images/PSP_EXTRATLEITIMPL_030726_0121_preprocessed",
+    "unlabeled_images": [
+      "data/preprocessed_images/PSP_EXTRATLEITIMPL_200526_0352_preprocessed",
+      "data/preprocessed_images/PSP_EXTRATLEITIMPL_210526_0335_preprocessed",
+      "data/preprocessed_images/PSP_EXTRATLEITIMPL_220526_0408_preprocessed"
+    ],
+    "output_dir": "models/checkpoints/serial",
+    "min_size": 800,
+    "max_size": 1067,
+    "anchor_aspect_ratios": null,
+    "rounds": 2,
+    "teacher_epochs": 20,
+    "student_epochs": 12,
+    "batch_size": 8,
+    "learning_rate": 0.01,
+    "accept_threshold": 0.8,
+    "negative_threshold": 0.05,
+    "labeled_fraction": 0.5,
+    "validation_ratio": 0.2,
+    "seed": 42,
+    "num_workers": 4
+  },
   "recognizer": {
     "crops_root": "data/display_crops",
     "sheets": "data/sheets",
@@ -52,6 +77,36 @@
     "clean_folds": 0,
     "clean_epochs": 25,
     "clean_min_label_prob": 0.2
+  },
+  "serial_cropping": {
+    "checkpoint": "models/checkpoints/serial/best.pt",
+    "input": "data/imgs_preprocessed_test",
+    "output": "data/crops_serial_test",
+    "crop_source": null,
+    "threshold": 0.5,
+    "margin": 0.1,
+    "min_size": 8,
+    "max_outside_ratio": 0.15
+  },
+  "serial_recognizer": {
+    "crops_root": "data/serial_crops",
+    "sheets": "data/sheets",
+    "output_dir": "models/checkpoints/serial_recognizer",
+    "head": "ctc",
+    "epochs": 40,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "validation_ratio": 0.1,
+    "test_ratio": 0.1,
+    "seed": 42,
+    "min_detection_score": 0.5,
+    "min_length": 6,
+    "max_length": 10
+  },
+  "serial_reading": {
+    "checkpoint": "models/checkpoints/serial_recognizer/best.pt",
+    "input": "data/serial_crops",
+    "output": "data/readings"
   },
   "reading": {
     "checkpoint": "models/checkpoints/recognizer/best.pt",

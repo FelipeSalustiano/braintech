@@ -275,6 +275,29 @@ Existem dois usos, que **não podem se misturar**:
 
 Conferir fotos de teste e depois treinar com elas invalidaria a medida, como dar a prova ao aluno antes do exame. Nas 1.000 fotos de treino conferidas, **47% eram ilegíveis**.
 
+### 5.8 O número de série (serial) do medidor
+
+Além do display, cada medidor tem uma **etiqueta com o número de série**: o número grande perto do código de barras (por exemplo, `3212912874`). O leiturista também registra esse número no CSV (coluna "Numero do medidor"). Conferir se o serial da foto é o mesmo do CSV ajuda a descobrir **foto do medidor errado** ou **cadastro errado**.
+
+Para isso existem mais dois modelos, treinados do mesmo jeito que os do display:
+
+| Modelo | O que faz | Como aprende |
+|---|---|---|
+| **Detector de serial** | Acha a etiqueta com o número de série na foto inteira (o serial fica fora do display). | Mesma arquitetura e mesmo treino professor-aluno do detector de display. |
+| **Reconhecedor do serial** | Lê os dígitos do recorte do serial. | Recortes do serial + o "Numero do medidor" do CSV como resposta. |
+
+**Anotação.** As caixas do serial foram desenhadas no **Roboflow** (não no CVAT), em 800 fotos do lote `0121`: 561 caixas em 556 fotos. As **244 fotos sem caixa são negativos**: nelas o serial não aparece ou não dá para enxergar. O Roboflow renomeia as imagens; o `utils/convert_serial_annotations.py` devolve o nome original e grava `data/annotations/serial_instances.json`. Antes de treinar, as caixas convertidas foram desenhadas sobre as fotos para conferir que estão no lugar certo.
+
+**Objeto pequeno.** A caixa típica do serial tem cerca de 95 × 19 pixels, uns 9 pixels por dígito. Por isso o detector de serial aceita ajustar a **escala de entrada** e o formato das **âncoras** (caixas-modelo alongadas). Foram testadas três opções por 10 épocas: escala original (480 px), escala maior (800 px) e 800 px com âncoras alongadas. A escala de 800 px teve o melhor AP de validação; as âncoras alongadas não ajudaram (veja a [seção 8](#8-resultados-e-limitações-com-honestidade)).
+
+**Comprimento variável.** A maioria dos seriais tem 10 dígitos, alguns têm 8, 7 ou 6. Em vez de 6 posições fixas, como no display, o reconhecedor do serial usa **CTC**, uma técnica que lê uma sequência de tamanho livre. Também foi testada a alternativa de 10 posições fixas com uma opção "vazio": ela acertou 47% na validação, contra 56% do CTC, então ficou o CTC. Só entram no treino seriais **só com dígitos, de 6 a 10**: os com letras (ex.: `ME69492`), os pares "A/B" (troca de medidor) e os comprimentos sem sentido (19, 21, 32) ficam de fora.
+
+**Confiança do serial.** É a **menor probabilidade entre os dígitos lidos**, como no display.
+
+**Comparação.** O serial lido é comparado com o "Numero do medidor" do CSV, **só pelos dígitos e com igualdade exata**. O resultado é `bate`, `diverge` ou `na` (falta um dos dois). Se o CSV traz dois seriais separados por "/", basta bater com um deles.
+
+> **O serial é informação adicional.** Ele **não muda** o status da leitura do display (`lido`, `leitura_suspeita`, `ilegivel` ou `sem_leitura`).
+
 ---
 
 ## 6. Fase B: o caminho de uma foto nova
@@ -289,8 +312,11 @@ Conferir fotos de teste e depois treinar com elas invalidaria a medida, como dar
 | 3 | **Recortar** | Só a região do display é cortada, com margem. | `pipelines/crop_detector.py` |
 | 4 | **Ler os dígitos** | O reconhecedor devolve leitura, confiança e probabilidade de "ilegível". | `pipelines/read_meter.py` |
 | 5 | **Dar um status** | Regras simples combinam confiança e legibilidade. | `src/meter_reading.py` |
-| 6 | **Publicar** | Fotos, recortes e leituras vão para o Supabase. | `scripts/supabase_carregar.py` |
-| 7 | **Revisão humana** | A pessoa abre o painel e decide. | `frontend/` |
+| 6 | **Localizar e recortar o serial** | O detector de serial acha a etiqueta na foto inteira e recorta o número. | `pipelines/crop_detector.py` |
+| 7 | **Ler o serial** | O reconhecedor do serial devolve o número e a confiança. | `pipelines/read_serial.py` |
+| 8 | **Comparar o serial** | O serial lido é comparado com o "Numero do medidor" do CSV. | `src/voltlens_dados.py` |
+| 9 | **Publicar** | Fotos, recortes, leituras e serial vão para o Supabase. | `scripts/supabase_carregar.py` |
+| 10 | **Revisão humana** | A pessoa abre o painel e decide. | `frontend/` |
 
 ### Uma foto, de ponta a ponta (exemplo ilustrativo)
 
@@ -300,8 +326,9 @@ Conferir fotos de teste e depois treinar com elas invalidaria a medida, como dar
 4. O sistema recorta o display, com 10% de margem.
 5. O reconhecedor lê `004939`, com confiança 0,97 e probabilidade de ilegível 0,04.
 6. Como a confiança é maior ou igual a 0,9 e a probabilidade de ilegível é menor que 0,5, o status é **`lido`**, com leitura **4939**.
-7. A foto, o recorte e a leitura são publicados no Supabase.
-8. No painel, a pessoa vê a foto original, o recorte e a sugestão **4939**, e clica em *Aceitar*.
+7. O detector de serial acha a etiqueta e o reconhecedor lê `3212912874`, com confiança 0,96. O CSV traz o mesmo número, então a comparação dá **`bate`**.
+8. A foto, os recortes, a leitura e o serial são publicados no Supabase.
+9. No painel, a pessoa vê a foto original, o recorte, a sugestão **4939** e o selo **= serial**, e clica em *Aceitar*.
 
 Se o display estivesse borrado, o status provavelmente seria `ilegivel` e o sistema pediria outra foto. Se o detector não achasse o display, seria `sem_leitura`.
 
@@ -318,7 +345,7 @@ A ordem das regras importa: primeiro se verifica se há leitura, depois se a fot
 
 > **Um limite mais alto aceita menos fotos, mas erra menos entre as aceitas.** É uma troca entre cobertura e qualidade, e a tabela da [seção 8](#8-resultados-e-limitações-com-honestidade) mostra os números.
 
-O resultado de cada lote fica em `readings.csv`, com as colunas `image`, `crop_status`, `detection_score`, `status`, `reading`, `confidence` e `illegible_prob`.
+O resultado de cada lote fica em `readings.csv`, com as colunas `image`, `crop_status`, `detection_score`, `status`, `reading`, `confidence` e `illegible_prob`. O serial fica ao lado, em `serial.csv`, com `image`, `serial_crop_status`, `serial_detection_score`, `serial` e `serial_confidence`.
 
 ---
 
@@ -331,11 +358,11 @@ O **Supabase** é o serviço que guarda os dados e deixa o painel acessá-los de
 | Tabela | O que guarda |
 |---|---|
 | `lotes` | Um lote por pasta de `data/readings/`. |
-| `leituras` | Uma linha por foto: sugestão do OCR, registro do leiturista (PDA), gabarito conferido e caminho da foto. |
+| `leituras` | Uma linha por foto: sugestão do OCR, serial lido e se ele bate com o do CSV, registro do leiturista (PDA), gabarito conferido e caminho da foto. |
 | `decisoes` | Aceitar, corrigir ou recusar, de cada pessoa. **Cada um só vê as próprias decisões.** |
 | `questionarios` | As três perguntas do fim do lote. |
 
-As **fotos e os recortes** ficam no bucket privado `leituras` (Storage), organizados em `<lote>/fotos/` e `<lote>/recortes/`. O painel só os mostra por **links assinados, válidos por uma hora, para quem está logado**. As fotos nunca ficam abertas ao público.
+As **fotos e os recortes** ficam no bucket privado `leituras` (Storage), organizados em `<lote>/fotos/`, `<lote>/recortes/` (display) e `<lote>/recortes_serial/` (número de série). O painel só os mostra por **links assinados, válidos por uma hora, para quem está logado**. As fotos nunca ficam abertas ao público.
 
 ### O painel web
 
@@ -344,6 +371,7 @@ O painel (React + Vite + TypeScript, na pasta `frontend/`) é onde as pessoas va
 - **Login:** só entra quem tem conta. A tela pede "Usuário" e "Senha"; por trás, `maria` vira o e-mail `maria@voltlens.local`.
 - **Fila por lote:** filtros por status, busca e ações em massa.
 - **Em cada foto:** a pessoa vê a foto original, o recorte e a sugestão, e escolhe **Aceitar**, **Corrigir** (informando o valor) ou **Recusar**.
+- **Serial:** no quadro "Registro do leiturista (PDA)", ao lado do "Número do medidor", aparecem o recorte do serial, o **serial lido pelo modelo**, a confiança e um selo: **= serial** (bate com o CSV), **≠ serial** (diverge) ou **—** (falta um dos dois).
 - **Atalhos:** `A`, `C` e `R` para as ações, setas para navegar e `F` para o modo facilitador, que mostra o gabarito conferido à mão quando existe.
 - **Progresso:** como tudo fica no banco, a mesma pessoa vê o avanço em qualquer computador.
 - **Resumo do lote:** exporta as decisões em CSV.
@@ -409,12 +437,39 @@ Resumindo: o modelo novo **aceita menos fotos, mas erra muito menos entre as que
 
 No painel, isso aparece como **11 displays recortados e 7 fotos sem leitura** (o detector não achou o display).
 
+### Número de série (serial)
+
+**Detector de serial** (validação: fotos do lote `0121` separadas do treino, 113 com serial e 48 sem):
+
+| Escala de teste (10 épocas, só professor) | AP50 | AP50:95 | Acha o serial (recall) | Alarme falso em fotos sem serial |
+|---|---|---|---|---|
+| 480 px (escala original) | 0,90 | 0,60 | 84% | 4% |
+| **800 px** (escolhida) | **0,92** | **0,62** | **87%** | 8% |
+| 800 px + âncoras alongadas | 0,91 | 0,60 | 85% | 4% |
+
+No treino completo em 800 px, o professor chegou a AP50 0,93 e o aluno (com 3.779 fotos pseudo-rotuladas dos outros 3 lotes) a **AP50 0,95, caixa com IoU médio de 0,81 e 91% dos seriais achados**, com 6% de alarme falso. O script prefere o professor pelo AP50:95 (0,634 contra 0,630, diferença dentro do ruído); foi usado o **aluno**, que acha mais seriais e enquadra melhor a caixa, o que importa para o OCR. Nos 4 lotes, o serial foi recortado em 72% das fotos (no lote anotado, 70% das fotos têm serial visível).
+
+**Reconhecedor do serial** (teste: 724 fotos separadas por foto, rótulo = "Numero do medidor" do CSV):
+
+| Aceitar se confiança maior ou igual a | Cobertura | Acerto contra o CSV |
+|---|---|---|
+| 0 (todas) | 100% | 60% |
+| 0,7 | 62% | 87% |
+| 0,9 | 46% | 91% |
+| 0,95 | 32% | 94% |
+
+Aqui também **o CSV subestima o modelo**. Em vários "erros" com confiança alta, o recorte mostra com nitidez um número e o CSV traz outro: é o serial de **outro medidor** no cadastro. São exatamente os casos que o painel marca como **≠ serial**. Os erros reais do modelo costumam ser de 1 dígito, em recortes borrados, e vêm com confiança baixa.
+
+Nas 18 fotos de teste, o serial foi recortado em 5. Os 3 lidos com confiança acima de 0,9 estão certos (incluindo `3212912874`); os 2 de confiança baixa (0,35 e 0,37) são recortes pequenos ou escuros. As fotos de teste (WhatsApp) não estão no CSV, então a comparação delas fica **—**.
+
 ### Limitações
 
 - **A qualidade da foto é o maior limitador.** Na conferência do treino, 47% das fotos eram ilegíveis.
 - **O CSV dos leituristas tem erros** (16% das fotos legíveis conferidas), então serve só como rótulo ruidoso.
 - **O detector de display não acha o display em parte das fotos** (7 das 18 de teste).
 - **Na placa de vídeo (GPU), o detector usa precisão reduzida (float16)**, e nas fotos de baixa confiança isso pode mudar a leitura. Para resultado reproduzível, use `--device cpu`. O script de ponta a ponta já faz isso.
+- **O serial só aparece em cerca de 70% das fotos** (etiqueta fora do enquadramento, coberta ou borrada). Nas outras, a comparação fica **—**.
+- **O teste do reconhecedor do serial separa por foto**, não por medidor. Como o mesmo medidor pode aparecer em lotes diferentes, o acerto pode estar um pouco otimista.
 - **Uma leitura com alta confiança ainda é uma previsão**, não uma garantia.
 - **O que não ajudou:** um backbone ResNet18 pré-treinado e uma limpeza de rótulos por validação cruzada (`clean_folds`) não melhoraram o resultado. Como ponto de comparação, o EasyOCR pré-treinado com localização heurística ficou em 3%, por causa dos dígitos de sete segmentos e da resolução baixa.
 
@@ -433,9 +488,11 @@ Supabase Storage: leituras/imgs_raw_test/fotos/
    │  1. pré-processamento            pipelines/preprocessing_images.py
    │  2. recorte do display           pipelines/crop_detector.py   (detector de display)
    │  3. leitura do display (OCR)     pipelines/read_meter.py      (reconhecedor)
-   │  4. publicação                   scripts/supabase_carregar.py (recortes + leituras)
+   │  4. recorte do serial            pipelines/crop_detector.py   (detector de serial)
+   │  5. leitura do serial (OCR)      pipelines/read_serial.py     (reconhecedor do serial)
+   │  6. publicação                   scripts/supabase_carregar.py (recortes + leituras + serial)
    ▼
-Supabase (fotos + recortes + leituras)  ──►  painel web (frontend/)  ──►  login e validação
+Supabase (fotos + recortes + leituras + serial)  ──►  painel web (frontend/)  ──►  login e validação
 ```
 
 ### O que você precisa ter
@@ -448,9 +505,10 @@ Supabase (fotos + recortes + leituras)  ──►  painel web (frontend/)  ─�
 | **GPU** | Não é necessária. O processamento roda na CPU de propósito. |
 | **Disco** | Cerca de 4 GB livres: o PyTorch do `requirements.txt` vem com CUDA, mesmo sem GPU. |
 | **Detector de display** | O `best.pt` (~173 MB) não cabe no git. Baixe no Drive (passo 2). |
+| **Detector de serial** | O `best.pt` (~173 MB) também não cabe no git. Baixe no Drive (passo 2) e coloque em `models/checkpoints/serial/best.pt`. |
 | **Chaves do Supabase** | Veja o passo 3. O projeto da demonstração é o `gylsrbkagqjfuipmteca`. |
 
-O resto vem com o `git clone`: o código, o reconhecedor (`models/checkpoints/recognizer/best.pt`, ~25 MB), a migração do banco e as 18 fotos de teste.
+O resto vem com o `git clone`: o código, os reconhecedores do display e do serial (`models/checkpoints/recognizer/best.pt` e `models/checkpoints/serial_recognizer/best.pt`), as migrações do banco e as 18 fotos de teste.
 
 ### Passo a passo
 
@@ -470,8 +528,10 @@ No Windows PowerShell, ative com `.venv\Scripts\Activate.ps1`. Se não ativar o 
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 
-**2. Baixar o detector de display** e colocá-lo em `models/checkpoints/display/best.pt` (crie a pasta `display/` se não existir):
+**2. Baixar os detectores** de display e de serial e colocá-los em `models/checkpoints/display/best.pt` e `models/checkpoints/serial/best.pt` (crie as pastas se não existirem):
 
+> [Pasta com todos os checkpoints](https://drive.google.com/drive/folders/1l124o4l1fcRx8UhFCGL3dfl3r0sdf-3X)
+>
 > [Detector de display (best.pt)](https://drive.google.com/file/d/1pfRHWKYFzT1bCrEQLl9Hc6HpCwQCNCwH/view?usp=drive_link)
 
 **3. Configurar as chaves do Supabase.** Os dois arquivos ficam **fora do git**:
@@ -496,13 +556,13 @@ As chaves estão em **Project Settings > API Keys** no painel do Supabase. Quem 
 python scripts/supabase_enviar_fotos.py
 ```
 
-**5. Baixar, processar e publicar** (etapas 0 a 4 do desenho):
+**5. Baixar, processar e publicar** (etapas 0 a 6 do desenho). Num projeto Supabase criado antes do serial, aplique antes a migração nova (`npx supabase db push --remote`), senão a publicação falha por falta das colunas do serial.
 
 ```bash
 python scripts/ponta_a_ponta.py
 ```
 
-O script confere antes se o detector e as chaves estão no lugar e diz o que falta. Ele **apaga as saídas de uma rodada anterior**, então tudo é gerado de novo. Para baixar e processar sem publicar, use `--sem-publicar`.
+O script confere antes se os detectores, os reconhecedores e as chaves estão no lugar e diz o que falta. Ele **apaga as saídas de uma rodada anterior**, então tudo é gerado de novo. Para baixar e processar sem publicar, use `--sem-publicar`.
 
 O processamento roda **na CPU mesmo que a máquina tenha GPU**, porque na GPU o detector usa precisão reduzida e algumas fotos de confiança baixa mudam de leitura. Na CPU o resultado é o mesmo em qualquer máquina (testado em Windows e Linux). No fim, o script confere o resultado de referência e mostra:
 
@@ -605,6 +665,8 @@ Esta seção é para quem desenvolve. Quem só vai usar os modelos já treinados
 | Reconhecedor (OCR) | `models/checkpoints/recognizer/best.pt` | ~25 MB | No git. |
 | Detector de display | `models/checkpoints/display/best.pt` | ~173 MB | Drive (link no passo 2 da seção 9). |
 | Detector de medidor | `models/checkpoints/semi_supervised/best.pt` | ~173 MB | [Drive](https://drive.google.com/file/d/1yEUIxBpmWoSwnLl4IkQONiIlRFzAODCV/view?usp=drive_link) |
+| Detector de serial | `models/checkpoints/serial/best.pt` | ~173 MB | [Drive](https://drive.google.com/drive/folders/1l124o4l1fcRx8UhFCGL3dfl3r0sdf-3X) (pasta com todos os checkpoints). |
+| Reconhecedor do serial | `models/checkpoints/serial_recognizer/best.pt` | ~8 MB | No git. |
 
 Os arquivos grandes passam do limite de 100 MB por arquivo do GitHub. Os `round_N.pt` são intermediários e não precisam ser baixados (o `round_2.pt` é idêntico ao `best.pt` do medidor). Para conferir que o detector de medidor foi baixado inteiro:
 
@@ -614,7 +676,7 @@ python -c "import torch; c = torch.load('models/checkpoints/semi_supervised/best
 
 A saída deve mostrar `fasterrcnn_resnet50_fpn_v2 época 11` e `'ap50_95': 0.6206...`.
 
-Os CSVs que o `train_recognizer.py` grava junto do checkpoint (`split.csv`, `test_predictions.csv`, `label_scores.csv`) ficam **fora do git**, porque trazem leituras e códigos de instalação das planilhas do cliente. Eles são gerados de novo a cada treino.
+Os CSVs que o `train_recognizer.py` e o `train_serial_recognizer.py` gravam junto do checkpoint (`split.csv`, `test_predictions.csv`, `label_scores.csv`) ficam **fora do git**, porque trazem leituras, seriais e códigos de instalação das planilhas do cliente. Eles são gerados de novo a cada treino.
 
 ### Pipeline completo de treino
 
@@ -675,6 +737,44 @@ python utils/score_review.py --review data/review/review.csv
 
 As páginas embutem fotos do cliente e ficam em `data/review/`, fora do git. Mantenha separadas as páginas de teste e de treino.
 
+**9. Anotações do serial.** Exporte do Roboflow em COCO para `data/annotations/_annotations.coco.json` e converta (o original não é alterado). O `--preview` desenha as caixas para conferir:
+
+```bash
+python utils/convert_serial_annotations.py --preview 24
+```
+
+**10. Detector de serial** (professor-aluno, na foto inteira pré-processada). Saídas em `models/checkpoints/serial/`:
+
+```bash
+python pipelines/train_semi_supervised.py --section serial_detector
+# teste rápido:
+python pipelines/train_semi_supervised.py --section serial_detector --rounds 1 --teacher-epochs 1 --student-epochs 1 --unlabeled-limit 50 --output-dir models/checkpoints/serial_teste
+```
+
+**11. Recortes do serial** de cada lote, tirados da foto original colorida (parâmetros na seção `serial_cropping`):
+
+```bash
+python pipelines/crop_detector.py --section serial_cropping \
+    --input data/preprocessed_images/<lote>_preprocessed --crop-source data/raw_images/<lote> \
+    --output data/serial_crops/<lote>
+```
+
+**12. Reconhecedor do serial.** Usa os recortes e a coluna "Numero do medidor" dos CSVs. A cabeça (`ctc` ou `fixed`) vem do config e pode ser trocada com `--head`:
+
+```bash
+python pipelines/train_serial_recognizer.py
+# teste rápido:
+python pipelines/train_serial_recognizer.py --epochs 2 --limit 300 --output-dir models/checkpoints/serial_recognizer_teste
+```
+
+**13. Ler o serial** de um lote. O `serial.csv` fica ao lado do `readings.csv`:
+
+```bash
+python pipelines/read_serial.py --input data/serial_crops/<lote> --output data/readings/<lote>
+```
+
+**14. Banco.** As colunas do serial vêm de uma migração própria (`supabase/migrations/20261202000000_serial.sql`). Num projeto que já existia, aplique-a antes de publicar: `npx supabase db push --remote` (ou `npx supabase db reset` no Supabase local).
+
 ### Testar o detector em fotos específicas
 
 Pré-processe primeiro, porque o modelo foi treinado com imagens pré-processadas. Não é preciso redimensionar: as caixas saem nas coordenadas da imagem original.
@@ -686,7 +786,7 @@ python pipelines/pseudo_label.py --folders data/imgs_preprocessed_test --output 
 
 ### CPU ou GPU
 
-Os pipelines que usam PyTorch (`train_*`, `predict_detector.py`, `pseudo_label.py`, `crop_detector.py` e `read_meter.py`) aceitam `--device auto|cpu|cuda`. O padrão `auto` usa a GPU quando existe. Use `--device cpu` para ter o mesmo resultado em qualquer máquina.
+Os pipelines que usam PyTorch (`train_*`, `predict_detector.py`, `pseudo_label.py`, `crop_detector.py`, `read_meter.py` e `read_serial.py`) aceitam `--device auto|cpu|cuda`. O padrão `auto` usa a GPU quando existe. Use `--device cpu` para ter o mesmo resultado em qualquer máquina.
 
 **Não esconda a GPU com `CUDA_VISIBLE_DEVICES=-1`.** Com torch 2.14 + CUDA 13 no Windows, o processo cai (access violation, código 3221225477) quando nenhuma GPU está visível.
 
@@ -715,23 +815,28 @@ braintech/
 │   ├── preprocessed_images/       fotos históricas pré-processadas
 │   ├── sheets/                    CSVs dos leituristas (leitura e PDA)
 │   ├── display_crops/             recortes de display por lote (+ manifest.csv)
-│   ├── readings/                  readings.csv por lote
+│   ├── serial_crops/              recortes do número de série por lote (+ manifest.csv)
+│   ├── readings/                  readings.csv e serial.csv por lote
 │   ├── review/                    páginas e CSVs da conferência manual
 │   ├── imgs_raw_test/             18 fotos de teste (no git)
 │   ├── entrada/                   fotos de teste baixadas do Supabase
 │   ├── imgs_preprocessed_test/    fotos de teste pré-processadas
-│   └── crops_display_test/        recortes das fotos de teste
+│   ├── crops_display_test/        recortes do display das fotos de teste
+│   └── crops_serial_test/         recortes do serial das fotos de teste
 ├── documents/
 ├── models/
 │   ├── checkpoints/
 │   │   ├── meter_detector.pt      detector antigo (MeterNetwork)
 │   │   ├── semi_supervised/       detector de medidor
 │   │   ├── display/               detector de display
-│   │   └── recognizer/            reconhecedor (best.pt no git)
+│   │   ├── serial/                detector de serial
+│   │   ├── recognizer/            reconhecedor (best.pt no git)
+│   │   └── serial_recognizer/     reconhecedor do serial (best.pt no git)
 │   ├── dataset.py                 dataset COCO do detector antigo
 │   ├── model.py                   MeterNetwork
 │   ├── detector.py                Faster R-CNN: construção, carga, dataset e predição
-│   └── recognizer.py              reconhecedor CNN + BiLSTM
+│   ├── recognizer.py              reconhecedor CNN + BiLSTM
+│   └── serial_recognizer.py       reconhecedor do serial (CNN + BiLSTM, CTC)
 ├── notebooks/
 │   ├── arquitetura.ipynb
 │   └── eda.ipynb
@@ -739,25 +844,27 @@ braintech/
 │   ├── preprocessing_images.py    pré-processamento
 │   ├── train_detector.py          treino do detector antigo
 │   ├── predict_detector.py        predição do detector antigo
-│   ├── train_semi_supervised.py   treino professor-aluno (medidor ou display)
+│   ├── train_semi_supervised.py   treino professor-aluno (medidor, display ou serial)
 │   ├── pseudo_label.py            rotulagem dos lotes sem anotação
-│   ├── crop_detector.py           recorte do medidor ou do display
+│   ├── crop_detector.py           recorte do medidor, do display ou do serial
 │   ├── train_recognizer.py        treino do reconhecedor
+│   ├── train_serial_recognizer.py treino do reconhecedor do serial
 │   ├── read_meter.py              leitura dos recortes
+│   ├── read_serial.py             leitura do serial
 │   └── evaluate_ocr.py            leituras contra os CSVs
 ├── src/
 │   ├── device.py                  opção --device dos pipelines
 │   ├── image_preprocessing.py     análise e filtros de imagem
 │   ├── meter_cropping.py          regras do recorte a partir da caixa
 │   ├── meter_reading.py           status da leitura pela confiança
-│   └── voltlens_dados.py          leituras, PDA e gabarito para o Supabase
+│   └── voltlens_dados.py          leituras, serial, PDA e gabarito para o Supabase
 ├── utils/
 │   ├── build_review_page.py       página de conferência manual
 │   ├── score_review.py            acurácia a partir da conferência
 │   ├── detection_metrics.py       AP no estilo COCO e IoU
 │   ├── draw_crop_boxes.py         desenha as caixas de recorte para conferir
-│   ├── image_convert.py
-│   └── split_dataset.py
+│   ├── convert_serial_annotations.py  converte as anotações do serial (Roboflow)
+│   └── image_convert.py
 ├── frontend/                      painel web (React + Vite + TypeScript)
 ├── scripts/
 │   ├── ponta_a_ponta.py           baixa, processa e publica (demonstração)
@@ -766,7 +873,7 @@ braintech/
 │   ├── supabase_carregar.py       publica recortes e leituras
 │   ├── supabase_criar_usuario.py  cria contas do painel
 │   └── supabase_limpar.py         apaga resultados, contas e fotos
-├── supabase/                      config e migração do banco
+├── supabase/                      config e migrações do banco (tabelas e colunas do serial)
 ├── Dockerfile
 ├── README.md
 ├── requirements.txt
@@ -795,11 +902,13 @@ braintech/
 |---|---|
 | `models/detector.py` | Faster R-CNN (medidor e display): construção, carga, dataset COCO e predição com TTA. |
 | `models/recognizer.py` | Reconhecedor CNN + BiLSTM de 6 dígitos. |
+| `models/serial_recognizer.py` | Reconhecedor do serial, de comprimento variável (CTC ou posições fixas com "vazio"). |
+| `utils/convert_serial_annotations.py` | Converte o COCO do Roboflow (serial) para o formato do detector. |
 | `src/image_preprocessing.py` | `ImageAnalyzer` mede brilho e nitidez; `Filter` aplica os ajustes. |
 | `src/meter_cropping.py` | Converte a caixa normalizada em recorte e define o status do recorte. |
 | `src/meter_reading.py` | Decide `lido`, `leitura_suspeita`, `ilegivel` ou `sem_leitura`; compara leituras ignorando zeros à esquerda. |
 | `utils/detection_metrics.py` | AP50, AP50:95 e IoU médio usados na validação do detector. |
-| `src/voltlens_dados.py` | Lê `data/readings`, `data/sheets` e o gabarito para alimentar o painel. |
+| `src/voltlens_dados.py` | Lê `data/readings`, `data/sheets` e o gabarito para alimentar o painel; compara o serial lido com o do CSV (`cmp_serial`). |
 
 ---
 
@@ -813,9 +922,13 @@ O arquivo [`configs/detector.json`](configs/detector.json) concentra os parâmet
 | `training` | `train_detector.py` | Treino do detector antigo. |
 | `semi_supervised` | `train_semi_supervised.py`, `pseudo_label.py` | Detector de medidor (Faster R-CNN). |
 | `display_detector` | `train_semi_supervised.py --section display_detector` | Detector de display. |
+| `serial_detector` | `train_semi_supervised.py --section serial_detector` | Detector de serial, com escala de entrada (`min_size`, `max_size`) e âncoras (`anchor_aspect_ratios`). |
 | `cropping` | `crop_detector.py` | Recorte (padrão: medidor com `semi_supervised/best.pt`, limiar 0,8). |
+| `serial_cropping` | `crop_detector.py --section serial_cropping` | Recorte do serial (`serial/best.pt`, limiar 0,5). |
 | `recognizer` | `train_recognizer.py` | Treino do reconhecedor. |
+| `serial_recognizer` | `train_serial_recognizer.py` | Treino do reconhecedor do serial (`head`: `ctc` ou `fixed`; comprimentos aceitos). |
 | `reading` | `read_meter.py` | Leitura e limites de status (`accept_confidence`, `max_illegible_prob`). |
+| `serial_reading` | `read_serial.py` | Leitura do serial (checkpoint, entrada e saída). |
 
 ### Parâmetros que você mais vai querer ajustar
 
@@ -828,6 +941,7 @@ O arquivo [`configs/detector.json`](configs/detector.json) concentra os parâmet
 | `labeled_fraction` | 0,5 | Proporção de rótulos humanos em cada lote do aluno. |
 | `review_repeat` | 3 | Quantas vezes cada foto conferida entra por época. |
 | `margin` (recorte) | 0,10 | Folga em volta do display, como fração do tamanho da caixa. |
+| `min_size` / `max_size` (detector de serial) | 800 / 1067 | Escala de entrada do detector. Maior ajuda objetos pequenos, mas fica mais lento. |
 
 ---
 

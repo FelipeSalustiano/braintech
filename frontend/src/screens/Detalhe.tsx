@@ -1,5 +1,5 @@
 import type { Decisao, Item } from '../lib/tipos'
-import { ACAO_TXT, CMP_TXT, ST, temLeitura } from '../lib/tipos'
+import { ACAO_TXT, CMP_SERIAL_TXT, CMP_TXT, ST, temLeitura } from '../lib/tipos'
 import { fmt, pct, rotuloStatusFinal, sameNum } from '../lib/util'
 import { useUrls } from '../lib/useUrls'
 import { ConfBar, StBadge } from './Comuns'
@@ -19,9 +19,13 @@ export function Detalhe({ it, proximo, idx, total, decisao, fac, onFila, onAnter
   onRecusar: () => void
 }) {
   // Pede também as imagens da próxima foto, para a troca ficar instantânea.
-  const urls = useUrls([it.foto_path, it.recorte_path, proximo?.foto_path ?? null, proximo?.recorte_path ?? null])
+  const urls = useUrls([
+    it.foto_path, it.recorte_path, it.serial_recorte_path,
+    proximo?.foto_path ?? null, proximo?.recorte_path ?? null, proximo?.serial_recorte_path ?? null,
+  ])
   const p = it.foto_path ? urls.get(it.foto_path) : undefined
   const c = it.recorte_path ? urls.get(it.recorte_path) : undefined
+  const cs = it.serial_recorte_path ? urls.get(it.serial_recorte_path) : undefined
   const comLeitura = temLeitura(it.status)
   const gabOk = it.gabarito != null ? sameNum(it.leitura, it.gabarito) : null
 
@@ -39,8 +43,15 @@ export function Detalhe({ it, proximo, idx, total, decisao, fac, onFila, onAnter
         <div>
           <div className="box sketch">
             <h3>Registro do leiturista (PDA)</h3>
+            {cs && <div className="cropbox serial"><img src={cs} alt="recorte do número de série" /></div>}
             <dl className="kv">
               <dt>Número do medidor</dt><dd className="mono">{it.medidor || '—'}</dd>
+              <dt>Serial lido (VoltLens)</dt>
+              <dd>
+                <span className="mono">{it.serial_lido || '—'}</span>{' '}
+                <span className={`cmp ${it.cmp_serial}`} title="Serial lido na etiqueta comparado com o número do medidor do PDA">{CMP_SERIAL_TXT[it.cmp_serial]}</span>
+              </dd>
+              <dt>Confiança do serial</dt><dd>{it.serial_lido ? <ConfBar c={it.serial_confianca} /> : '—'}</dd>
               <dt>Leitura digitada</dt><dd className="mono">{it.leitura_pda || '—'}</dd>
               <dt>Nota de leitura</dt><dd>{it.nota || '—'}</dd>
             </dl>

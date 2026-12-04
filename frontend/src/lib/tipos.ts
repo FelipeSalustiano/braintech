@@ -13,6 +13,8 @@ export const temLeitura = (s: string) => s === 'lido' || s === 'leitura_suspeita
 
 export type Cmp = 'bate' | 'diverge' | 'na'
 export const CMP_TXT: Record<Cmp, string> = { bate: '= PDA', diverge: '≠ PDA', na: '—' }
+/** Serial lido pelo modelo na etiqueta contra o "Número do medidor" do PDA. */
+export const CMP_SERIAL_TXT: Record<Cmp, string> = { bate: '= serial', diverge: '≠ serial', na: '—' }
 
 export type Acao = 'aceitou' | 'corrigiu' | 'recusou'
 export const ACAO_TXT: Record<Acao, string> = { aceitou: '✓ Aceita', corrigiu: '✎ Corrigida', recusou: '✗ Recusada' }
@@ -47,6 +49,12 @@ export interface Item {
   nota: string | null
   cmp_pda: Cmp
   gabarito: string | null
+  // número de série lido pelo modelo na etiqueta (informação adicional, não muda o status)
+  serial_lido: string | null
+  serial_confianca: number | null
+  serial_score_deteccao: number | null
+  serial_recorte_path: string | null
+  cmp_serial: Cmp
 }
 
 /** Uma linha de public.decisoes. */
